@@ -15,6 +15,7 @@ With MongoDB running locally on port 27017 and `mongosh` installed, run these co
 mongosh --file create_indexes.js
 mongosh --file insert_data.js
 mongosh --file queries.js
+mongosh --file aggregations.js
 ```
 
 The loader deliberately tries to insert a product in a missing category. The message `Unknown category: cat99` is expected. The loader then prints counts for **5 categories, 12 products, 10 customers and 20 orders**.
@@ -66,11 +67,11 @@ These are the expected results of the first run of `queries.js` after loading th
 | 5 | Cancel `o8` using `updateOne` and `$set` only if it is `Pending` | Order remains stored as `Cancelled` | Order `_id` |
 | 6 | Find products priced from 20 through 50 using `$gte` and `$lte` | 6 products, cheapest first | No dedicated price index |
 
-## Planned aggregation reports
+## Aggregation reports
 
-`aggregations.js` is pending. Once available, run `mongosh --file aggregations.js` after `queries.js`. The order summary includes every order. The other three reports count both pending and completed orders and exclude cancelled orders, including `o8` after query 5.
+Run `mongosh --file aggregations.js` after loading the sample data. The file currently contains the order summary and customer spending reports. Sales per category and top-selling products are planned as the remaining reports.
 
-1. **Order summary.** Use `$lookup` to join customers and `$unwind` to extract the matching customer. Use `$project` to show the customer's name and email, order date, items and total. Within the projection, `$map` calculates each line amount with `$multiply`, and `$sum` adds them. Expected totals include 1,039.83 for `o1` and 827.88 for `o2`.
-2. **Customer spending.** Use `$match` to exclude cancellations, `$project` to calculate order totals and `$group` by customer to sum spending and count orders. Join customer details with `$lookup` and `$sort` by spending, highest first.
+1. **Order summary.** `$lookup` joins each order to its customer, and `$unwind` extracts the matching customer. `$project` returns the customer's name and email, order date, embedded items and total. `$map` calculates each line amount from its purchase-time quantity and unit price, and `$sum` adds the line amounts. Results are ordered by date. Hand-check examples: `o1` totals 1,039.83 (10 × 74.99 + 5 × 49.99 + 2 × 19.99), and `o2` totals 827.88 (8 × 79.99 + 4 × 46.99).
+2. **Customer spending.** `$match` excludes cancelled orders but includes Pending orders, which are not cancelled. `$project` calculates each order total using the embedded purchase-time prices. `$group` sums totals and counts orders per customer. `$lookup` and `$unwind` add customer details; `$sort` lists the highest spenders first.
 3. **Sales per category.** Filter out cancellations with `$match` and split items with `$unwind`. Use `$lookup` and `$unwind` first for products and then for categories. Use `$group` to sum quantities and line amounts per category, then `$sort` by sales.
 4. **Top-selling products.** Use `$match` to exclude cancellations, `$unwind` to separate items and `$group` to sum quantities by product. Use `$sort` to rank products by units sold and `$lookup` to add product names.
