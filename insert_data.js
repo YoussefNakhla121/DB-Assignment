@@ -10,6 +10,8 @@ db.categories.insertMany([
 ]);
 
 function insertProduct(p) {
+  if (typeof p.category_id !== "string" || !p.category_id.trim())
+    throw new Error("Category ID must be a nonblank string");
   if (!db.categories.findOne({ _id: p.category_id }))
     throw new Error("Unknown category: " + p.category_id);
   db.products.insertOne(p);

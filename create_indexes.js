@@ -1,4 +1,5 @@
 db = db.getSiblingDB("online_store");
+// WARNING! Every run deletes all data and indexes in online_store before setup.
 db.dropDatabase();
 
 db.createCollection("orders", {
@@ -6,7 +7,7 @@ db.createCollection("orders", {
     $jsonSchema: {
       required: ["customer_id", "order_date", "status", "items"],
       properties: {
-        customer_id: { bsonType: "string" },
+        customer_id: { bsonType: "string", pattern: "\\S" },
         order_date: { bsonType: "date" },
         status: { enum: ["Pending", "Completed", "Cancelled"] },
         items: {
@@ -16,7 +17,8 @@ db.createCollection("orders", {
             bsonType: "object",
             required: ["product_id", "quantity", "unit_price"],
             properties: {
-              quantity: { bsonType: "number", minimum: 1 },
+              product_id: { bsonType: "string", pattern: "\\S" },
+              quantity: { bsonType: "number", minimum: 1, multipleOf: 1 },
               unit_price: { bsonType: "number", minimum: 0 }
             }
           }
