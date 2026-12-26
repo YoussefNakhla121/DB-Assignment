@@ -69,9 +69,27 @@ These are the expected results of the first run of `queries.js` after loading th
 
 ## Aggregation reports
 
-Run `mongosh --file aggregations.js` after loading the sample data. The file currently contains the order summary and customer spending reports. Sales per category and top-selling products are planned as the remaining reports.
+Run `mongosh --file aggregations.js` after loading the sample data. It prints four reports. The figures below assume the four scripts were run once in order, so `o8` has already been cancelled by `queries.js`.
+
+**Assumption:** cancelled orders are not sales, so reports 2, 3 and 4 exclude them. Pending orders are counted.
 
 1. **Order summary.** `$lookup` joins each order to its customer, and `$unwind` extracts the matching customer. `$project` returns the customer's name and email, order date, embedded items and total. `$map` calculates each line amount from its purchase-time quantity and unit price, and `$sum` adds the line amounts. Results are ordered by date. Hand-check examples: `o1` totals 1,039.83 (10 × 74.99 + 5 × 49.99 + 2 × 19.99), and `o2` totals 827.88 (8 × 79.99 + 4 × 46.99).
 2. **Customer spending.** `$match` excludes cancelled orders but includes Pending orders, which are not cancelled. `$project` calculates each order total using the embedded purchase-time prices. `$group` sums totals and counts orders per customer. `$lookup` and `$unwind` add customer details; `$sort` lists the highest spenders first.
-3. **Sales per category.** Filter out cancellations with `$match` and split items with `$unwind`. Use `$lookup` and `$unwind` first for products and then for categories. Use `$group` to sum quantities and line amounts per category, then `$sort` by sales.
-4. **Top-selling products.** Use `$match` to exclude cancellations, `$unwind` to separate items and `$group` to sum quantities by product. Use `$sort` to rank products by units sold and `$lookup` to add product names.
+3. **Sales per category.** Shows units sold and revenue for each category. `$match` removes cancelled orders. `$unwind` turns each embedded item into its own row. `$lookup` and `$unwind` join the product, then a second `$lookup` and `$unwind` join that product's category. `$group` sums quantities and `quantity × unit_price` per category, using purchase-time prices. `$project` names the fields and rounds sales to two decimals with `$round`. `$sort` puts the highest sales first.
+4. **Top-selling products.** Ranks products by units sold. `$match` removes cancelled orders and `$unwind` separates the items. `$group` sums the quantity per `product_id`, and `$sort` ranks the totals from highest to lowest, using the product ID to break ties. `$lookup` and `$unwind` then add the product name, and `$project` selects the output fields. Grouping before the join means only one lookup per product. Products with no counted sales do not appear.
+
+Expected output of report 3:
+
+| Category | Items sold | Total sales |
+| --- | --- | --- |
+| Electronics | 116 | 7,240.84 |
+| Home and Kitchen | 7 | 350.93 |
+| Books | 6 | 129.94 |
+| Sports | 3 | 74.97 |
+| Clothing | 1 | 22.99 |
+
+The top three products in report 4 are Wireless Headphones (67 units), Bluetooth Speaker (31) and USB-C Charger (16).
+
+## Compass view
+
+![The online_store database in MongoDB Compass](screenshots/compass_view.png)
