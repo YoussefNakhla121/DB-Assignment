@@ -69,16 +69,26 @@ These are the expected results of the first run of `queries.js` after loading th
 
 ## Aggregation reports
 
-Run `mongosh --file aggregations.js` after loading the sample data. It prints four reports. The figures below assume the four scripts were run once in order, so `o8` has already been cancelled by `queries.js`.
+Run `aggregations.js` after `queries.js`. The order summary includes all 20 orders. For the other three reports, we count `Completed` and `Pending` orders and exclude `Cancelled` orders. Every monetary calculation uses the embedded `unit_price` paid at purchase.
 
-**Assumption:** cancelled orders are not sales, so reports 2, 3 and 4 exclude them. Pending orders are counted.
+### 1. Order summary
 
-1. **Order summary.** `$lookup` joins each order to its customer, and `$unwind` extracts the matching customer. `$project` returns the customer's name and email, order date, embedded items and total. `$map` calculates each line amount from its purchase-time quantity and unit price, and `$sum` adds the line amounts. Results are ordered by date. Hand-check examples: `o1` totals 1,039.83 (10 × 74.99 + 5 × 49.99 + 2 × 19.99), and `o2` totals 827.88 (8 × 79.99 + 4 × 46.99).
-2. **Customer spending.** `$match` excludes cancelled orders but includes Pending orders, which are not cancelled. `$project` calculates each order total using the embedded purchase-time prices. `$group` sums totals and counts orders per customer. `$lookup` and `$unwind` add customer details; `$sort` lists the highest spenders first.
-3. **Sales per category.** Shows units sold and revenue for each category. `$match` removes cancelled orders. `$unwind` turns each embedded item into its own row. `$lookup` and `$unwind` join the product, then a second `$lookup` and `$unwind` join that product's category. `$group` sums quantities and `quantity × unit_price` per category, using purchase-time prices. `$project` names the fields and rounds sales to two decimals with `$round`. `$sort` puts the highest sales first.
-4. **Top-selling products.** Ranks products by units sold. `$match` removes cancelled orders and `$unwind` separates the items. `$group` sums the quantity per `product_id`, and `$sort` ranks the totals from highest to lowest, using the product ID to break ties. `$lookup` and `$unwind` then add the product name, and `$project` selects the output fields. Grouping before the join means only one lookup per product. Products with no counted sales do not appear.
+Each row shows one order with its customer, date, items and total. `$lookup` joins the customer by ID and `$unwind` extracts the matching document. In `$project`, `$map` applies `$multiply` to each item's quantity and unit price, then `$sum` adds those amounts. `$sort` lists the oldest orders first, breaking ties by order ID.
 
-Expected output of report 3:
+| Order | Calculation | Total |
+| --- | --- | ---: |
+| `o1` | 10 × 74.99 + 5 × 49.99 + 2 × 19.99 | 1,039.83 |
+| `o2` | 8 × 79.99 + 4 × 46.99 | 827.88 |
+
+### 2. Customer spending
+
+`$match` excludes cancelled orders. The first `$project` calculates each order total, and `$group` adds the totals and counts orders per customer. `$lookup` and `$unwind` retrieve the customer's name and email. The second `$project` selects the output fields. `$sort` ranks customers by spending, highest first, breaking ties by customer ID.
+
+Ahmed Hassan (`c1`) leads the 10 customers with four orders totaling **3,153.51**. The first two reports use floating-point numbers, so `mongosh` can print extra digits such as `3153.5099999999998`. The examples here show amounts rounded to the nearest cent.
+
+### 3. Sales per category
+
+`$match` excludes cancelled orders and `$unwind` produces one row per item in the remaining orders. Two pairs of `$lookup` and `$unwind` link each item to its product and then to the product's category. `$group` totals quantities and revenue by category. `$project` selects the fields and rounds sales to two decimal places with `$round`. `$sort` ranks categories by sales, highest first, breaking ties by category ID.
 
 | Category | Items sold | Total sales |
 | --- | --- | --- |
@@ -88,7 +98,20 @@ Expected output of report 3:
 | Sports | 3 | 74.97 |
 | Clothing | 1 | 22.99 |
 
-The top three products in report 4 are Wireless Headphones (67 units), Bluetooth Speaker (31) and USB-C Charger (16).
+### 4. Top-selling products
+
+`$match` excludes cancelled orders and `$unwind` separates the items. `$group` adds quantities by product ID and `$sort` ranks products by units sold, breaking ties by product ID. Grouping first lets `$lookup` fetch each product once. `$unwind` extracts the product and `$project` returns its ID, name and quantity. Products with no counted sales are omitted.
+
+Of the 12 products sold, Wireless Headphones lead with 67 units, followed by Bluetooth Speaker (31) and USB-C Charger (16).
+
+### Check the results
+
+The customer spending and category reports should agree on revenue. The category and product reports should agree on units sold. Query 5 cancels `o8`, removing 12 units worth 715.88 from these reports while keeping the order in the summary.
+
+| When reports run | Orders counted | Units sold | Revenue |
+| --- | ---: | ---: | ---: |
+| Immediately after loading data | 17 | 145 | 8,535.55 |
+| After all six queries (submission run) | 16 | 133 | 7,819.67 |
 
 ## Compass view
 
